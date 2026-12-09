@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_SRC="${SOTAO57_APP_PATH:-/Applications/SOTAO57 macOS Tools.app}"
 DIST_DIR="$ROOT/dist"
-DMG_NAME="SOTAO57-macOS-Tools-v1.2.0.dmg"
+DMG_NAME="SOTAO57-macOS-Tools-v1.2.1.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 STAGE="$(mktemp -d /tmp/sotao57_dmg_stage.XXXXXX)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -71,7 +71,7 @@ cat > "$INSTALLER_CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Instalar SOTAO57 macOS Tools</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+    <key>CFBundleShortVersionString</key><string>1.2.1</string>
     <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -90,7 +90,7 @@ codesign --verify --deep --strict "$INSTALLER_APP"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 
 cat > "$STAGE/LEIA-ME.txt" <<'TXT'
-SOTAO57 macOS Tools v1.2.0
+SOTAO57 macOS Tools v1.2.1
 Copyright (c) 2026 Fernando Amorim (SOTAO57) — Licenca MIT
 
 COMO INSTALAR:
@@ -102,7 +102,7 @@ COMO INSTALAR:
    - Passo 4: Verificar e aprovar instalacao dos motores opcionais (qpdf, ffmpeg, etc.)
    - Passo 5: Concluir — o instalador desmonta este DMG e pergunta se deseja mover o .dmg para a Lixeira.
 
-NOVIDADES DA v1.2.0:
+NOVIDADES DA v1.2.1:
 - Novo modulo Evidencia Web: pagina(s) -> PDF A4 + TXT + manifesto (um URL, lista ID | URL ou spider por niveis), idioma, login guardado no app, limitador de velocidade e traducao local (macOS 26+)
 
 NOVIDADES DA v1.1.2:

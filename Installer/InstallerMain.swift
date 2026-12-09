@@ -112,12 +112,23 @@ final class InstallerViewModel: ObservableObject {
            FileManager.default.fileExists(atPath: res.path) {
             return res
         }
+        // O macOS pode correr o instalador «translocado» (AppTranslocation), fora do volume do DMG:
+        // nesse caso procura o pacote nos volumes montados.
+        let vols = (try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? []
+        for v in vols.sorted() where v.hasPrefix("SOTAO57") {
+            for rel in [".payload/SOTAO57 macOS Tools.app", "SOTAO57 macOS Tools.app"] {
+                let path = "/Volumes/\(v)/\(rel)"
+                if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+            }
+        }
         return nil
     }
 
     private func loadLicense() {
         let dmgDir = Bundle.main.bundleURL.deletingLastPathComponent()
-        for candidate in [
+        let volLic = ((try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? []).sorted()
+            .filter { $0.hasPrefix("SOTAO57") }.map { URL(fileURLWithPath: "/Volumes/\($0)/LICENSE.txt") }
+        for candidate in volLic + [
             dmgDir.appendingPathComponent("LICENSE.txt"),
             dmgDir.appendingPathComponent("LICENSE"),
             Bundle.main.resourceURL?.appendingPathComponent("LICENSE.txt"),
