@@ -120,9 +120,14 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# 4. Assinar ad-hoc e verificar
-codesign --force --deep --sign - "$APP_PATH"
+# 4. Assinar (usa certificado local se disponível; senão ad-hoc) e verificar
+SIGN_ID="-"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "SOTAO57 Local Developer"; then
+    SIGN_ID="SOTAO57 Local Developer"
+fi
+codesign --force --deep --sign "$SIGN_ID" "$APP_PATH"
 codesign --verify --deep --strict "$APP_PATH"
 touch "$APP_PATH"
+echo "SIGN_IDENTITY=$SIGN_ID"
 
 echo "BUILD_OK: $APP_PATH"

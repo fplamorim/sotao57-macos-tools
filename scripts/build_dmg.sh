@@ -80,7 +80,11 @@ cat > "$INSTALLER_CONTENTS/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$INSTALLER_APP"
+SIGN_ID="-"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "SOTAO57 Local Developer"; then
+    SIGN_ID="SOTAO57 Local Developer"
+fi
+codesign --force --deep --sign "$SIGN_ID" "$INSTALLER_APP"
 codesign --verify --deep --strict "$INSTALLER_APP"
 
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
