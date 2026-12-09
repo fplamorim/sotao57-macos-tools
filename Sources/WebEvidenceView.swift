@@ -13,6 +13,7 @@ final class WebLoginWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     init(url: URL?) {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = WKWebsiteDataStore.default()       // a mesma sessão usada pela captura
+        cfg.applicationNameForUserAgent = "Version/17.5 Safari/605.1.15"   // identifica-se como Safari (o Google aceita melhor)
         web = WKWebView(frame: .zero, configuration: cfg)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
@@ -26,7 +27,13 @@ final class WebLoginWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         field.delegate = self
         field.target = self; field.action = #selector(go)
         web.navigationDelegate = self
-        let stack = NSStackView(views: [field, web])
+        let hint = NSTextField(labelWithString: L10n.t(
+            "Google pede «chave de acesso»/Bluetooth? Clique em «Experimentar outra forma» e entre com a senha (ou código no telemóvel). A sessão fica guardada só neste app.",
+            en: "Google asks for a passkey/Bluetooth? Click “Try another way” and sign in with your password (or phone prompt). The session is stored only in this app.",
+            es: "¿Google pide llave de acceso/Bluetooth? Pulse «Probar otra forma» e inicie sesión con contraseña. La sesión se guarda solo en esta app."))
+        hint.font = .systemFont(ofSize: 11); hint.textColor = .secondaryLabelColor
+        hint.lineBreakMode = .byTruncatingTail
+        let stack = NSStackView(views: [field, hint, web])
         stack.orientation = .vertical; stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 0, right: 6)
         field.translatesAutoresizingMaskIntoConstraints = false

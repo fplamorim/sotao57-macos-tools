@@ -178,6 +178,7 @@ final class WebEvidenceModel: NSObject, ObservableObject, WKNavigationDelegate {
     private func ensureWebView() {
         if web != nil { return }
         let cfg = WKWebViewConfiguration()
+        cfg.applicationNameForUserAgent = "Version/17.5 Safari/605.1.15"
         cfg.websiteDataStore = WKWebsiteDataStore.default()       // sessão persistente (partilhada com a janela de login)
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.viewW, height: Self.viewH), configuration: cfg)
         web.navigationDelegate = self
