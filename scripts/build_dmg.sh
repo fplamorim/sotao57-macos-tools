@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_SRC="/Applications/SOTAO57 macOS Tools.app"
 DIST_DIR="$ROOT/dist"
-DMG_NAME="SOTAO57-macOS-Tools-v1.1.1.dmg"
+DMG_NAME="SOTAO57-macOS-Tools-v1.1.2.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 STAGE="$(mktemp -d /tmp/sotao57_dmg_stage.XXXXXX)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -16,61 +16,91 @@ fi
 
 mkdir -p "$DIST_DIR"
 
-cp -R "$APP_SRC" "$STAGE/SOTAO57 macOS Tools.app"
-ln -s /Applications "$STAGE/Applications"
+# 1. Payload oculto do app (instalado pelo Assistente em /Applications)
+mkdir -p "$STAGE/.payload"
+cp -R "$APP_SRC" "$STAGE/.payload/SOTAO57 macOS Tools.app"
+
+# 2. Compilar o Instalador Guiado estilo Office ("Instalar SOTAO57 macOS Tools.app")
+INSTALLER_APP="$STAGE/Instalar SOTAO57 macOS Tools.app"
+INSTALLER_CONTENTS="$INSTALLER_APP/Contents"
+INSTALLER_MACOS="$INSTALLER_CONTENTS/MacOS"
+INSTALLER_RES="$INSTALLER_CONTENTS/Resources"
+mkdir -p "$INSTALLER_MACOS" "$INSTALLER_RES"
+
+FRAMEWORKS=(-framework SwiftUI -framework AppKit)
+/usr/bin/swiftc \
+    -swift-version 5 \
+    -O \
+    -target arm64-apple-macosx13.0 \
+    "${FRAMEWORKS[@]}" \
+    -o "$STAGE/installer_arm64" \
+    "$ROOT/Installer/InstallerMain.swift"
+
+if /usr/bin/swiftc \
+    -swift-version 5 \
+    -O \
+    -target x86_64-apple-macosx13.0 \
+    "${FRAMEWORKS[@]}" \
+    -o "$STAGE/installer_x86_64" \
+    "$ROOT/Installer/InstallerMain.swift" 2>/dev/null; then
+    lipo -create "$STAGE/installer_arm64" "$STAGE/installer_x86_64" -output "$INSTALLER_MACOS/SOTAO57Installer"
+    rm -f "$STAGE/installer_arm64" "$STAGE/installer_x86_64"
+else
+    mv "$STAGE/installer_arm64" "$INSTALLER_MACOS/SOTAO57Installer"
+fi
+chmod +x "$INSTALLER_MACOS/SOTAO57Installer"
+cp "$APP_SRC/Contents/Resources/AppIcon.icns" "$INSTALLER_RES/AppIcon.icns"
+cp "$ROOT/LICENSE" "$INSTALLER_RES/LICENSE.txt"
+
+cat > "$INSTALLER_CONTENTS/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>pt</string>
+        <string>es</string>
+    </array>
+    <key>CFBundleDisplayName</key><string>Instalar SOTAO57 macOS Tools</string>
+    <key>CFBundleExecutable</key><string>SOTAO57Installer</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIdentifier</key><string>com.sotao57.macostools.installer</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>Instalar SOTAO57 macOS Tools</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.1.2</string>
+    <key>CFBundleVersion</key><string>4</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSRequiresAquaSystemAppearance</key><true/>
+</dict>
+</plist>
+PLIST
+
+codesign --force --deep --sign - "$INSTALLER_APP"
+codesign --verify --deep --strict "$INSTALLER_APP"
+
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 
-cat > "$STAGE/Instalar Dependencias Opcionais.command" <<'CMD'
-#!/bin/bash
-echo "================================================="
-echo " SOTAO57 macOS Tools — Dependencias Opcionais"
-echo "================================================="
-echo "Nota: voce tambem pode instalar tudo pelo Assistente integrado dentro do App!"
-echo ""
-if ! command -v brew >/dev/null 2>&1; then
-    echo "Homebrew nao encontrado."
-    echo "Abra o app SOTAO57 macOS Tools e use o Assistente integrado,"
-    echo "ou instale o Homebrew em https://brew.sh e execute:"
-    echo "  brew install ffmpeg yt-dlp pandoc qpdf ghostscript webp"
-    echo "  brew install --cask libreoffice"
-    read -r -p "Pressione Enter para fechar..."
-    exit 1
-fi
-
-echo "Instalando motores opcionais via Homebrew (ffmpeg, yt-dlp, pandoc, qpdf, ghostscript, webp)..."
-NONINTERACTIVE=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg yt-dlp pandoc qpdf ghostscript webp || true
-
-read -r -p "Deseja instalar tambem o LibreOffice (para DOCX/XLSX/ODS -> PDF)? [s/N] " resp
-if [[ "$resp" =~ ^[sSyY]$ ]]; then
-    NONINTERACTIVE=1 brew update --quiet || true
-    NONINTERACTIVE=1 brew install --cask libreoffice || true
-fi
-
-echo "Concluido! Pressione Enter para fechar."
-read -r
-CMD
-chmod +x "$STAGE/Instalar Dependencias Opcionais.command"
-
 cat > "$STAGE/LEIA-ME.txt" <<'TXT'
-SOTAO57 macOS Tools v1.1.1
+SOTAO57 macOS Tools v1.1.2
 Copyright (c) 2026 Fernando Amorim (SOTAO57) — Licenca MIT
 
 COMO INSTALAR:
-1. Arraste "SOTAO57 macOS Tools.app" para a pasta "Applications" (Aplicacoes).
-2. Se ao abrir pela primeira vez o macOS avisar sobre programador nao verificado:
-   Clique com o botao direito em "SOTAO57 macOS Tools.app" -> "Abrir"
-   (ou Ajustes do Sistema -> Privacidade e Seguranca -> "Abrir Mesmo Assim").
-3. Ao abrir pela primeira vez, o Assistente integrado do app verifica automaticamente
-   as dependencias instaladas, pede autorizacao ao macOS (com senha se necessario),
-   mostra o progresso e reinicia o app ao concluir.
+1. Abra "Instalar SOTAO57 macOS Tools.app" (clique com o botao direito -> "Abrir" na primeira vez se o macOS pedir confirmacao).
+2. Siga o tutorial passo a passo:
+   - Passo 1: Verificacao automatica do Mac (macOS, arquitetura, espaco em disco)
+   - Passo 2: Aceitar a licenca MIT
+   - Passo 3: Aprovar a instalacao em /Applications/SOTAO57 macOS Tools.app
+   - Passo 4: Verificar e aprovar instalacao dos motores opcionais (qpdf, ffmpeg, etc.)
+   - Passo 5: Concluir — o instalador desmonta este DMG e pergunta se deseja mover o .dmg para a Lixeira.
 
-NOVIDADES DA v1.1.1:
-- Atualiza automaticamente o indice do Homebrew antes de instalar casks (corrige erro 404 do LibreOffice) e detalha eventuais erros com botao Tentar novamente
-- Assistente guiado de configuracao e instalacao de dependencias (com reinicio ao concluir)
-- Novo modulo Download Web (yt-dlp) para YouTube, TikTok, LinkedIn e 1000+ sites
-- Botao manual "Atualizacoes" para consultar GitHub Releases (nunca checa/instala sozinho)
-- Idioma automatico conforme o sistema do Mac (Portugues, English, Espanol)
-- Interface sempre clara (Light Mode fixo)
+NOVIDADES DA v1.1.2:
+- Desbloquear PDF sem senha (remove restricoes de edicao/impressao/copia sem precisar digitar senha, como no iLovePDF.com; se o PDF tiver senha de abertura, o campo opcional continua disponivel)
+- Novo Instalador Guiado passo a passo no DMG (estilo Office), com testes, aprovacoes, desmontagem automatica e envio opcional do DMG para a Lixeira
 TXT
 
 rm -f "$DMG_PATH"

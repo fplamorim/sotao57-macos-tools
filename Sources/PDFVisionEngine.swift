@@ -372,7 +372,27 @@ enum PDFVisionEngine {
         }
     }
 
-    // MARK: - 4. Unlock password-protected PDF (with user-supplied password)
+    // MARK: - 4. Unlock PDF (without password for restrictions, or with user-supplied open password)
+
+    private static func rewriteUnlockedPDFViaQuartz(doc: PDFDocument, to tempURL: URL) -> Bool {
+        guard !doc.isLocked, doc.pageCount > 0 else { return false }
+        var initialRect = doc.page(at: 0)?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let ctx = CGContext(tempURL as CFURL, mediaBox: &initialRect, nil) else {
+            return false
+        }
+        for i in 0..<doc.pageCount {
+            guard let page = doc.page(at: i) else { continue }
+            var box = page.bounds(for: .mediaBox)
+            ctx.beginPage(mediaBox: &box)
+            ctx.saveGState()
+            page.draw(with: .mediaBox, to: ctx)
+            ctx.restoreGState()
+            ctx.endPage()
+        }
+        ctx.closePDF()
+        guard let verify = PDFDocument(url: tempURL) else { return false }
+        return !verify.isLocked && !verify.isEncrypted && verify.pageCount == doc.pageCount
+    }
 
     static func unlockPDF(inputURL: URL, option: ToolOption, password: String) -> Result<URL, Error> {
         let cleanInput = inputURL.standardizedFileURL
@@ -395,17 +415,12 @@ enum PDFVisionEngine {
             return .failure(
                 ToolError.unlockFailed(
                     L10n.t(
-                        "Este PDF não tem senha/bloqueio de encriptação. Se você não consegue editar o texto porque ele é escaneado (imagem), use a opção «OCR em PDF» acima.",
-                        en: "This PDF has no password encryption. If you cannot edit text because pages are scanned images, use «PDF OCR» instead.",
-                        es: "Este PDF no tiene contraseña ni cifrado. Si no puedes editar texto porque está escaneado, usa «OCR en PDF»."
+                        "Este PDF não tem senha nem bloqueio de restrições. Se você não consegue editar o texto porque ele é escaneado (imagem), use a opção «OCR em PDF» acima.",
+                        en: "This PDF has no password encryption or restrictions. If you cannot edit text because pages are scanned images, use «PDF OCR» instead.",
+                        es: "Este PDF no tiene contraseña ni restricciones. Si no puedes editar texto porque está escaneado, usa «OCR en PDF»."
                     )
                 )
             )
-        }
-
-        let trimmedPassword = password
-        if trimmedPassword.isEmpty {
-            return .failure(ToolError.passwordRequired)
         }
 
         let outputURL = option.outputURL(for: cleanInput)
@@ -413,14 +428,17 @@ enum PDFVisionEngine {
         let tempURL = folder.appendingPathComponent(".sotao57-unlock-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
+        // 1. Try qpdf first (works with empty password for owner/permissions-locked PDFs, or with user password)
         if let qpdf = ShellRunner.findExecutable(["qpdf"]) {
             let res = ShellRunner.run(
                 executable: qpdf,
-                arguments: ["--password=\(trimmedPassword)", "--decrypt", cleanInput.path, tempURL.path],
+                arguments: ["--password=\(password)", "--decrypt", cleanInput.path, tempURL.path],
                 timeout: 120
             )
             // qpdf returns 0 on clean success, 3 with non-fatal warnings
-            if (res.status == 0 || res.status == 3), FileManager.default.fileExists(atPath: tempURL.path) {
+            if (res.status == 0 || res.status == 3),
+               let verifyDoc = PDFDocument(url: tempURL),
+               !verifyDoc.isLocked && !verifyDoc.isEncrypted {
                 do {
                     try ShellRunner.replaceAtomically(tempURL: tempURL, targetURL: outputURL)
                     return .success(outputURL)
@@ -428,7 +446,8 @@ enum PDFVisionEngine {
                     return .failure(error)
                 }
             }
-            if res.stderr.lowercased().contains("invalid password") {
+            try? FileManager.default.removeItem(at: tempURL)
+            if !password.isEmpty, res.stderr.lowercased().contains("invalid password") {
                 return .failure(
                     ToolError.unlockFailed(
                         L10n.t(
@@ -441,39 +460,91 @@ enum PDFVisionEngine {
             }
         }
 
-        guard doc.unlock(withPassword: trimmedPassword) else {
-            return .failure(
-                ToolError.unlockFailed(
-                    L10n.t(
-                        "Senha incorreta ou PDF não pôde ser desbloqueado.",
-                        en: "Incorrect password or PDF could not be unlocked.",
-                        es: "Contraseña incorrecta o no se pudo desbloquear el PDF."
+        // 2. If PDF has an open password, try unlocking (either with provided password or empty string)
+        if doc.isLocked {
+            guard doc.unlock(withPassword: password) else {
+                if password.isEmpty {
+                    return .failure(
+                        ToolError.unlockFailed(
+                            L10n.t(
+                                "Este PDF exige senha para abrir (não é apenas bloqueio de edição/impressão). Digite a senha de abertura acima para desbloqueá-lo.",
+                                en: "This PDF requires an open password (not just editing/printing restrictions). Enter the open password above to unlock it.",
+                                es: "Este PDF requiere contraseña para abrir (no es solo bloqueo de edición/impresión). Ingresa la contraseña arriba para desbloquearlo."
+                            )
+                        )
+                    )
+                }
+                return .failure(
+                    ToolError.unlockFailed(
+                        L10n.t(
+                            "Senha incorreta ou PDF não pôde ser desbloqueado.",
+                            en: "Incorrect password or PDF could not be unlocked.",
+                            es: "Contraseña incorrecta o no se pudo desbloquear el PDF."
+                        )
                     )
                 )
-            )
+            }
         }
 
-        // Write unlocked copy without password protection
-        guard doc.write(to: tempURL, withOptions: nil),
-              let verifyDoc = PDFDocument(url: tempURL),
-              !verifyDoc.isLocked else {
-            return .failure(
-                ToolError.unlockFailed(
-                    L10n.t(
-                        "Não foi possível gravar a cópia desbloqueada deste PDF.",
-                        en: "Could not save the unlocked copy of this PDF.",
-                        es: "No se pudo guardar la copia desbloqueada del PDF."
-                    )
+        // 3. PDF is now unlocked in memory (either owner-lock only, or unlocked with password).
+        // Try Ghostscript if available (preserves structure cleanly without encryption)
+        if password.isEmpty, let gs = ShellRunner.findExecutable(["gs"]) {
+            let res = ShellRunner.run(
+                executable: gs,
+                arguments: [
+                    "-sDEVICE=pdfwrite",
+                    "-dNOPAUSE",
+                    "-dQUIET",
+                    "-dBATCH",
+                    "-sOutputFile=\(tempURL.path)",
+                    cleanInput.path,
+                ],
+                timeout: 180
+            )
+            if res.status == 0,
+               let verifyDoc = PDFDocument(url: tempURL),
+               !verifyDoc.isLocked && !verifyDoc.isEncrypted {
+                do {
+                    try ShellRunner.replaceAtomically(tempURL: tempURL, targetURL: outputURL)
+                    return .success(outputURL)
+                } catch {
+                    return .failure(error)
+                }
+            }
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        // 4. Native PDFKit write, then Quartz vector rewrite fallback if still encrypted
+        if doc.write(to: tempURL, withOptions: nil),
+           let verifyDoc = PDFDocument(url: tempURL),
+           !verifyDoc.isLocked && !verifyDoc.isEncrypted {
+            do {
+                try ShellRunner.replaceAtomically(tempURL: tempURL, targetURL: outputURL)
+                return .success(outputURL)
+            } catch {
+                return .failure(error)
+            }
+        }
+        try? FileManager.default.removeItem(at: tempURL)
+
+        if rewriteUnlockedPDFViaQuartz(doc: doc, to: tempURL) {
+            do {
+                try ShellRunner.replaceAtomically(tempURL: tempURL, targetURL: outputURL)
+                return .success(outputURL)
+            } catch {
+                return .failure(error)
+            }
+        }
+
+        return .failure(
+            ToolError.unlockFailed(
+                L10n.t(
+                    "Não foi possível gravar a cópia desbloqueada deste PDF.",
+                    en: "Could not save the unlocked copy of this PDF.",
+                    es: "No se pudo guardar la copia desbloqueada del PDF."
                 )
             )
-        }
-
-        do {
-            try ShellRunner.replaceAtomically(tempURL: tempURL, targetURL: outputURL)
-            return .success(outputURL)
-        } catch {
-            return .failure(error)
-        }
+        )
     }
 
     // MARK: - 5. Merge PDFs

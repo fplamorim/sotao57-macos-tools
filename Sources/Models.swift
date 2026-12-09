@@ -62,9 +62,9 @@ enum ToolCategory: String, CaseIterable, Identifiable {
             )
         case .pdf:
             return L10n.t(
-                "OCR nativo, Imagem→PDF OCR, desbloquear, juntar e comprimir",
-                en: "Native OCR, Image→OCR PDF, unlock with password, merge & compress",
-                es: "OCR nativo, Imagen→PDF OCR, desbloquear, unir y comprimir"
+                "OCR nativo, Imagem→PDF OCR, desbloquear (com ou sem senha), juntar e comprimir",
+                en: "Native OCR, Image→OCR PDF, unlock (with or without password), merge & compress",
+                es: "OCR nativo, Imagen→PDF OCR, desbloquear (con o sin clave), unir y comprimir"
             )
         }
     }
@@ -423,8 +423,12 @@ enum ToolCategory: String, CaseIterable, Identifiable {
                 ToolOption(
                     id: "unlock",
                     badge: L10n.t("ABRIR", en: "UNLOCK", es: "ABRIR"),
-                    title: L10n.t("Desbloquear PDF (com senha)", en: "Unlock PDF (with password)", es: "Desbloquear PDF (con contraseña)"),
-                    subtitle: L10n.t("Remove proteção por senha para permitir edição", en: "Removes password protection to allow editing", es: "Elimina protección por contraseña para permitir edición"),
+                    title: L10n.t("Desbloquear PDF", en: "Unlock PDF", es: "Desbloquear PDF"),
+                    subtitle: L10n.t(
+                        "Remove restrições sem senha (como iLovePDF) ou desbloqueia com senha",
+                        en: "Removes restrictions without password (like iLovePDF) or unlocks with password",
+                        es: "Elimina restricciones sin clave (como iLovePDF) o desbloquea con contraseña"
+                    ),
                     outputExtension: "pdf",
                     fileSuffix: L10n.t("-desbloqueado", en: "-unlocked", es: "-desbloqueado"),
                     requiresPassword: true

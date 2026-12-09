@@ -245,7 +245,7 @@ struct FeaturedPDFCardButton: View {
         [
             "Apple Vision OCR",
             L10n.t("Imagem → PDF OCR", en: "Image → OCR PDF", es: "Imagen → PDF OCR"),
-            L10n.t("Desbloquear c/ senha", en: "Password Unlock", es: "Desbloquear c/ clave"),
+            L10n.t("Desbloquear PDF", en: "Unlock PDF", es: "Desbloquear PDF"),
             L10n.t("Juntar PDFs", en: "Merge PDFs", es: "Unir PDFs"),
             L10n.t("Comprimir", en: "Compress", es: "Comprimir"),
         ]
@@ -677,15 +677,15 @@ struct ToolWorkspaceView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(
                             L10n.t(
-                                "Senha do PDF (obrigatória para PDF encriptado):",
-                                en: "PDF password (required for encrypted PDFs):",
-                                es: "Contraseña del PDF (requerida para PDF cifrado):"
+                                "Senha do PDF (opcional — deixe em branco para remover restrições sem senha):",
+                                en: "PDF password (optional — leave blank to remove restrictions without password):",
+                                es: "Contraseña del PDF (opcional — déjala vacía para quitar restricciones sin clave):"
                             )
                         )
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         SecureField(
-                            L10n.t("Digite a senha atual do PDF", en: "Enter current PDF password", es: "Ingresa la contraseña actual"),
+                            L10n.t("Opcional: só se o PDF pedir senha para abrir", en: "Optional: only if PDF asks for a password to open", es: "Opcional: solo si el PDF pide clave para abrir"),
                             text: $vm.pdfPassword
                         )
                         .textFieldStyle(.roundedBorder)
@@ -863,9 +863,9 @@ struct AboutSheetView: View {
                 .font(.subheadline)
             Text(
                 L10n.t(
-                    "Suíte utilitária nativa para macOS para converter áudio, vídeo, baixar mídia da Web (yt-dlp), texto, planilhas, imagens, executar OCR em PDF via Apple Vision e desbloquear PDFs com senha.",
-                    en: "Native macOS utility suite for converting audio, video, downloading web media (yt-dlp), text, spreadsheets, images, running Apple Vision PDF OCR and unlocking password-protected PDFs.",
-                    es: "Suite nativa para macOS para convertir audio, video, descargar medios Web (yt-dlp), texto, hojas de cálculo, imágenes, ejecutar OCR con Apple Vision y desbloquear PDFs con contraseña."
+                    "Suíte utilitária nativa para macOS para converter áudio, vídeo, baixar mídia da Web (yt-dlp), texto, planilhas, imagens, executar OCR em PDF via Apple Vision e desbloquear PDFs (com ou sem senha).",
+                    en: "Native macOS utility suite for converting audio, video, downloading web media (yt-dlp), text, spreadsheets, images, running Apple Vision PDF OCR and unlocking PDFs (with or without password).",
+                    es: "Suite nativa para macOS para convertir audio, video, descargar medios Web (yt-dlp), texto, hojas de cálculo, imágenes, ejecutar OCR con Apple Vision y desbloquear PDFs (con o sin contraseña)."
                 )
             )
             .font(.caption)
