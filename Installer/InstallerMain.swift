@@ -66,6 +66,7 @@ struct DMGInfo {
 // MARK: - ViewModel
 
 final class InstallerViewModel: ObservableObject {
+    static let shared = InstallerViewModel()
     @Published var step: InstallerStep = .welcomeCheck
     @Published var systemChecks: [CheckItem] = []
     @Published var canInstallFromChecks = false
@@ -493,7 +494,7 @@ final class InstallerViewModel: ObservableObject {
 // MARK: - Office-Style Wizard View
 
 struct InstallerWizardView: View {
-    @StateObject private var vm = InstallerViewModel()
+    @ObservedObject private var vm = InstallerViewModel.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -772,25 +773,14 @@ struct InstallerWizardView: View {
 // MARK: - App Entrypoint
 
 final class InstallerAppDelegate: NSObject, NSApplicationDelegate {
-    private var window: NSWindow?
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .aqua)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
         NSApp.appearance = NSAppearance(named: .aqua)
-
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 480),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        win.title = IL10n.t("Instalador · SOTAO57 macOS Tools", en: "Installer · SOTAO57 macOS Tools", es: "Instalador · SOTAO57 macOS Tools")
-        win.center()
-        win.isReleasedWhenClosed = false
-        win.contentView = NSHostingView(rootView: InstallerWizardView())
-        win.makeKeyAndOrderFront(nil)
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        window = win
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -798,7 +788,18 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-let app = NSApplication.shared
-let delegate = InstallerAppDelegate()
-app.delegate = delegate
-app.run()
+struct Sotao57InstallerApp: App {
+    @NSApplicationDelegateAdaptor(InstallerAppDelegate.self) var appDelegate
+
+    var body: some Scene {
+        Window(
+            IL10n.t("Instalador · SOTAO57 macOS Tools", en: "Installer · SOTAO57 macOS Tools", es: "Instalador · SOTAO57 macOS Tools"),
+            id: "installer"
+        ) {
+            InstallerWizardView()
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+Sotao57InstallerApp.main()
