@@ -134,6 +134,34 @@ private func printCheckUpdateAndExit() -> Never {
     }
 }
 
+// --web-evidence <single|batch|spider> <url_ou_ficheiro_lista> <pasta_destino> [idioma] [profundidade] [max_paginas] [pausa_min] [pausa_max] [traduzir_para]
+private func runWebEvidenceCLI(args: [String]) -> Never {
+    guard args.count >= 5, let mode = WebEvidenceMode(rawValue: args[2]) else {
+        print("{\"ok\": false, \"error\": \"usage: --web-evidence <single|batch|spider> <url|listfile> <destdir> [lang] [depth] [maxpages] [delaymin] [delaymax] [translate_to]\"}")
+        exit(2)
+    }
+    var cfg = WebEvidenceConfig(destination: URL(fileURLWithPath: args[4]))
+    cfg.mode = mode
+    cfg.urlText = mode == .batch ? ((try? String(contentsOfFile: args[3], encoding: .utf8)) ?? "") : args[3]
+    cfg.singleID = "CLI"
+    cfg.languageCode = args.count > 5 ? args[5] : ""
+    cfg.depth = args.count > 6 ? Int(args[6]) ?? 1 : 1
+    cfg.maxPages = args.count > 7 ? Int(args[7]) ?? 10 : 10
+    cfg.delayMin = args.count > 8 ? Double(args[8]) ?? 4 : 4
+    cfg.delayMax = args.count > 9 ? Double(args[9]) ?? 9 : 9
+    cfg.translateTo = args.count > 10 ? args[10] : ""
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    Task { @MainActor in
+        let m = WebEvidenceModel.shared
+        await m.runBlocking(cfg)
+        for l in m.log { print(l.text) }
+        exit(0)
+    }
+    app.run()
+    exit(0)
+}
+
 let cliArgs = CommandLine.arguments
 if cliArgs.count >= 2 && cliArgs[1] == "--check-l10n" {
     printCheckL10nAndExit()
@@ -141,6 +169,8 @@ if cliArgs.count >= 2 && cliArgs[1] == "--check-l10n" {
     printCheckDepsAndExit()
 } else if cliArgs.count >= 2 && cliArgs[1] == "--check-update" {
     printCheckUpdateAndExit()
+} else if cliArgs.count >= 5 && cliArgs[1] == "--web-evidence" {
+    runWebEvidenceCLI(args: cliArgs)
 } else if cliArgs.count >= 5 && cliArgs[1] == "--run" {
     runCLIAndExit(args: cliArgs)
 } else {

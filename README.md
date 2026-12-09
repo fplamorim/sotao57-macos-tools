@@ -6,7 +6,7 @@ Desenvolvido por **Fernando Amorim (SOTAO57)** sob a **Licença MIT**.
 
 ---
 
-## Módulos incluídos (v1.1.2)
+## Módulos incluídos (v1.2.0)
 
 1. **Áudio** — `.mp3` (192 kbps ID3v2.3), `.m4a` (AAC Apple), `.opus` (Opus 48 kHz mono para WhatsApp Web / mensageiros), `.ogg`, `.wav` (PCM 16-bit), `.flac`
 2. **Vídeo** — `.mp4` (H.264 + AAC com escolha de qualidade Padrão/Compacto), `.mov`, `.mkv`, `.webm`, `.gif` animado, e **Extrair Áudio (`.mp3`)**
@@ -22,6 +22,13 @@ Desenvolvido por **Fernando Amorim (SOTAO57)** sob a **Licença MIT**.
    - **Juntar PDFs (`-unido.pdf` / `-merged.pdf`):** combina vários PDFs num só.
    - **Comprimir PDF (`-comprimido.pdf` / `-compressed.pdf`):** reduz o tamanho do ficheiro para partilha rápida.
 
+8. **Evidência Web · Página → PDF + TXT** — motor `WKWebView` nativo (sem Chrome nem dependências), no mesmo formato da extensão [Censo · Evidência](https://github.com/fplamorim/censo-evidencia):
+   - **PDF A4** com texto selecionável (vetorial), rodapé APA em todas as páginas (`Retrieved … · Record … · Page n of N · from URL`) e quebras de página que não cortam linhas.
+   - **TXT** com metadados (título, `og:title`, data, autor, canonical, idioma), `MAIN TEXT`, `PAGE TEXT`, `LINKS` e SHA-256 do PDF; **manifesto CSV** com hashes de PDF e TXT.
+   - **Três modos:** um URL; lista `ID | URL`; **spider** (URL inicial + níveis abaixo + máx. de páginas, ficando no mesmo site/secção). Lista e spider gravam numa **pasta própria** (`site_AAAA-MM-DD_HHhMM/`) com manifesto e relatório.
+   - **Idioma da página** à escolha (Accept-Language + `navigator.language`), **login** feito pelo utilizador numa janela do app (sessão persistente; não lê o Chrome) e **limitador de velocidade**: pausa aleatória entre páginas (min–max), pausa longa a cada 10, respeito pelo `robots.txt` (incl. `Crawl-delay`), recuo em HTTP 429/503 e paragem se o site começar a recusar ou pedir verificação anti-robô. Não contorna CAPTCHAs nem disfarça o cliente.
+   - CLI de teste: `SOTAO57macOSTools --web-evidence <single|batch|spider> <url|ficheiro> <pasta> [idioma] [níveis] [máx_págs] [pausa_min] [pausa_max]`.
+
 ---
 
 ## Assistente guiado, idioma e atualizações manuais
@@ -35,7 +42,7 @@ Desenvolvido por **Fernando Amorim (SOTAO57)** sob a **Licença MIT**.
 
 ## Instalação rápida noutros Macs (`.dmg`)
 
-1. Descarregue `SOTAO57-macOS-Tools-v1.1.2.dmg` em [GitHub Releases](https://github.com/fplamorim/sotao57-macos-tools/releases).
+1. Descarregue `SOTAO57-macOS-Tools-v1.2.0.dmg` em [GitHub Releases](https://github.com/fplamorim/sotao57-macos-tools/releases).
 2. Abra o `.dmg` e execute **Instalar SOTAO57 macOS Tools.app** (instalador guiado estilo Office em 5 passos: verificação do sistema, licença MIT, remoção automática de versões anteriores e cópia para `/Applications`, motores opcionais via Homebrew, e desmontagem/limpeza do `.dmg`).
 3. O app e o instalador são assinados com o certificado local `SOTAO57 Local Developer` (em outros Macs sem o certificado no Keychain, use clique com botão direito → **Abrir** ou **Definições do Sistema → Privacidade e Segurança → Abrir mesmo assim**).
 4. Se preferir instalar os motores opcionais manualmente via Terminal, execute `brew install ffmpeg yt-dlp pandoc qpdf ghostscript webp` e opcionalmente `brew install --cask libreoffice`.
@@ -52,7 +59,7 @@ Requer Xcode Command Line Tools (`xcode-select --install`) no macOS 13+:
 ```
 
 - `scripts/build.sh` compila o binário Universal (`arm64` + `x86_64`) em `/Applications/SOTAO57 macOS Tools.app` e assina com `SOTAO57 Local Developer`.
-- `scripts/build_dmg.sh` gera o instalador portátil em `dist/SOTAO57-macOS-Tools-v1.1.2.dmg` com `Instalar SOTAO57 macOS Tools.app`.
+- `scripts/build_dmg.sh` gera o instalador portátil em `dist/SOTAO57-macOS-Tools-v1.2.0.dmg` com `Instalar SOTAO57 macOS Tools.app`.
 
 ---
 

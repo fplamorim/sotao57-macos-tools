@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_PATH="/Applications/SOTAO57 macOS Tools.app"
+# SOTAO57_APP_PATH permite compilar para outra pasta (ex.: releases) sem tocar no app instalado em /Applications
+APP_PATH="${SOTAO57_APP_PATH:-/Applications/SOTAO57 macOS Tools.app}"
+INSTALL_IN_PLACE=0; [ "$APP_PATH" = "/Applications/SOTAO57 macOS Tools.app" ] && INSTALL_IN_PLACE=1
 LEGACY_APP_PATH="/Applications/SOTAO57 Basic Mac Tools.app"
 CONTENTS="$APP_PATH/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
@@ -11,9 +13,11 @@ BUILD_TMP="$(mktemp -d /tmp/sotao57_macos_tools_build.XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
 
 # Encerra instância anterior antes de atualizar o bundle
-pkill -x SOTAO57macOSTools || true
-pkill -x SOTAO57BasicMacTools || true
-sleep 0.3
+if [ "$INSTALL_IN_PLACE" = 1 ]; then
+    pkill -x SOTAO57macOSTools || true
+    pkill -x SOTAO57BasicMacTools || true
+    sleep 0.3
+fi
 
 # 1. Ícone .icns
 BASE_PNG="$BUILD_TMP/icon_1024.png"
@@ -39,6 +43,9 @@ FRAMEWORKS=(
     -framework CoreGraphics
     -framework CoreText
     -framework ImageIO
+    -framework WebKit
+    -framework NaturalLanguage
+    -Xlinker -weak_framework -Xlinker Translation
 )
 
 /usr/bin/swiftc \
@@ -67,7 +74,7 @@ else
 fi
 
 # 3. Montar bundle .app em /Applications
-rm -rf "$LEGACY_APP_PATH"
+[ "$INSTALL_IN_PLACE" = 1 ] && rm -rf "$LEGACY_APP_PATH"
 rm -rf "$APP_PATH"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 cp "$BUILD_TMP/SOTAO57macOSTools" "$MACOS_DIR/SOTAO57macOSTools"
@@ -93,8 +100,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>SOTAO57 macOS Tools</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.2</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSRequiresAquaSystemAppearance</key><true/>

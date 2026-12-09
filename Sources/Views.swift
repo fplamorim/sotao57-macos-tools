@@ -22,10 +22,13 @@ extension ToolCategory {
 
 struct RootView: View {
     @ObservedObject private var vm = AppViewModel.shared
+    @ObservedObject private var webEvidence = WebEvidenceModel.shared
 
     var body: some View {
         Group {
-            if let category = vm.activeCategory {
+            if webEvidence.showingPage {
+                WebEvidencePage()
+            } else if let category = vm.activeCategory {
                 ToolWorkspaceView(category: category)
             } else {
                 HomeHubView()
@@ -50,6 +53,7 @@ struct RootView: View {
 
 struct HomeHubView: View {
     @ObservedObject private var vm = AppViewModel.shared
+    @ObservedObject private var webEvidence = WebEvidenceModel.shared
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -146,8 +150,13 @@ struct HomeHubView: View {
                         }
                     }
 
-                    FeaturedPDFCardButton(category: .pdf) {
-                        vm.openCategory(.pdf)
+                    HStack(spacing: 14) {
+                        FeaturedPDFCardButton(category: .pdf, compact: true) {
+                            vm.openCategory(.pdf)
+                        }
+                        WebEvidenceCardButton {
+                            webEvidence.showingPage = true
+                        }
                     }
                 }
                 .padding(22)
@@ -239,16 +248,18 @@ struct CategoryCardButton: View {
 
 struct FeaturedPDFCardButton: View {
     let category: ToolCategory
+    var compact: Bool = false
     let action: () -> Void
 
     private var badges: [String] {
-        [
+        let all = [
             "Apple Vision OCR",
             L10n.t("Imagem → PDF OCR", en: "Image → OCR PDF", es: "Imagen → PDF OCR"),
             L10n.t("Desbloquear PDF", en: "Unlock PDF", es: "Desbloquear PDF"),
             L10n.t("Juntar PDFs", en: "Merge PDFs", es: "Unir PDFs"),
             L10n.t("Comprimir", en: "Compress", es: "Comprimir"),
         ]
+        return compact ? [all[0], all[2], all[3]] : all
     }
 
     var body: some View {
@@ -271,6 +282,8 @@ struct FeaturedPDFCardButton: View {
                         ForEach(badges, id: \.self) { label in
                             Text(label)
                                 .font(.system(size: 10.5, weight: .medium))
+                                .lineLimit(1)
+                                .fixedSize()
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2.5)
                                 .background(category.tintColor.opacity(0.10))
@@ -287,7 +300,7 @@ struct FeaturedPDFCardButton: View {
                     .foregroundStyle(category.tintColor.opacity(0.85))
             }
             .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.white)
