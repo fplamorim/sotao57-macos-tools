@@ -44,6 +44,8 @@ FRAMEWORKS=(
     -framework CoreText
     -framework ImageIO
     -framework WebKit
+    -framework AVFoundation
+    -framework AVKit
     -framework NaturalLanguage
     -Xlinker -weak_framework -Xlinker Translation
 )
@@ -100,8 +102,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>SOTAO57 macOS Tools</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.2.2</string>
-    <key>CFBundleVersion</key><string>7</string>
+    <key>CFBundleShortVersionString</key><string>1.2.3</string>
+    <key>CFBundleVersion</key><string>8</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSRequiresAquaSystemAppearance</key><true/>

@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -30,6 +31,18 @@ final class AppViewModel: ObservableObject {
     @Published var webURL: String = ""
     @Published var downloadDirectory: URL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         ?? URL(fileURLWithPath: NSHomeDirectory())
+    @Published var webPreviewPlayer: AVPlayer? = nil
+    @Published var webPreviewLoading: Bool = false
+    @Published var webPreviewError: String? = nil
+    @Published var webPreviewTitle: String? = nil
+    @Published var webPreviewDuration: Double? = nil
+    @Published var webClipStart: String = ""
+    @Published var webClipEnd: String = ""
+
+    var hasWebClipRange: Bool {
+        !webClipStart.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !webClipEnd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     // Setup Wizard & Dependencies
     @Published var showingSetupWizard: Bool = false
@@ -98,6 +111,7 @@ final class AppViewModel: ObservableObject {
     // MARK: - Navigation & Workspace
 
     func openCategory(_ category: ToolCategory) {
+        stopAndReleaseWebPreview()
         activeCategory = category
         inputURLs = []
         selectedOption = category.options[0]
@@ -109,6 +123,7 @@ final class AppViewModel: ObservableObject {
 
     func goHome() {
         guard !isRunning else { return }
+        stopAndReleaseWebPreview()
         activeCategory = nil
         inputURLs = []
         pdfPassword = ""
@@ -212,9 +227,67 @@ final class AppViewModel: ObservableObject {
 
     func clearWebURL() {
         webURL = ""
+        clearWebClip()
+        stopAndReleaseWebPreview()
         operationState = .idle
         operationProgress = nil
         copiedHint = false
+    }
+
+    func stopAndReleaseWebPreview() {
+        webPreviewPlayer?.pause()
+        webPreviewPlayer = nil
+        webPreviewLoading = false
+        webPreviewError = nil
+        webPreviewTitle = nil
+        webPreviewDuration = nil
+    }
+
+    func loadWebPreview() {
+        let trimmed = webURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !webPreviewLoading else { return }
+
+        webPreviewPlayer?.pause()
+        webPreviewPlayer = nil
+        webPreviewError = nil
+        webPreviewTitle = nil
+        webPreviewDuration = nil
+        webPreviewLoading = true
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = WebDownloadEngine.fetchPreviewInfo(urlString: trimmed)
+            DispatchQueue.main.async {
+                self.webPreviewLoading = false
+                switch result {
+                case .success(let info):
+                    let player = AVPlayer(url: info.streamURL)
+                    self.webPreviewPlayer = player
+                    self.webPreviewTitle = info.title
+                    self.webPreviewDuration = info.duration
+                case .failure(let err):
+                    self.webPreviewError = err.localizedDescription
+                }
+            }
+        }
+    }
+
+    func markClipStartFromPlayer() {
+        guard let player = webPreviewPlayer else { return }
+        let sec = player.currentTime().seconds
+        guard sec.isFinite && sec >= 0 else { return }
+        webClipStart = WebDownloadEngine.formatTimestampColon(sec)
+    }
+
+    func markClipEndFromPlayer() {
+        guard let player = webPreviewPlayer else { return }
+        let sec = player.currentTime().seconds
+        guard sec.isFinite && sec >= 0 else { return }
+        webClipEnd = WebDownloadEngine.formatTimestampColon(sec)
+    }
+
+    func clearWebClip() {
+        webClipStart = ""
+        webClipEnd = ""
     }
 
     func pickDownloadDirectory() {
@@ -516,6 +589,12 @@ final class AppViewModel: ObservableObject {
         let pwd = pdfPassword
         let linkURL = webURL
         let destDir = downloadDirectory
+        let clipStart = webClipStart
+        let clipEnd = webClipEnd
+
+        if cat == .webDownload {
+            webPreviewPlayer?.pause()
+        }
 
         copiedHint = false
         operationProgress = (cat == .webDownload) ? 0.02 : nil
@@ -535,6 +614,8 @@ final class AppViewModel: ObservableObject {
                 password: pwd,
                 webURL: linkURL,
                 downloadDirectory: destDir,
+                webClipStart: clipStart,
+                webClipEnd: clipEnd,
                 progress: { msg in
                     DispatchQueue.main.async {
                         self.operationState = .running(msg)
@@ -570,6 +651,8 @@ final class AppViewModel: ObservableObject {
         password: String,
         webURL: String = "",
         downloadDirectory: URL? = nil,
+        webClipStart: String = "",
+        webClipEnd: String = "",
         progress: ((String) -> Void)?,
         fractionProgress: ((Double?, String) -> Void)? = nil
     ) -> Result<URL, Error> {
@@ -581,6 +664,8 @@ final class AppViewModel: ObservableObject {
                 urlString: webURL,
                 destinationDir: dir,
                 option: option,
+                clipStart: webClipStart,
+                clipEnd: webClipEnd,
                 progress: { pct, msg in
                     if let fractionProgress {
                         fractionProgress(pct, msg)

@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -400,7 +401,9 @@ struct ToolWorkspaceView: View {
     private var actionButtonLabel: String {
         switch category {
         case .webDownload:
-            return L10n.t("Baixar", en: "Download", es: "Descargar")
+            return vm.hasWebClipRange
+                ? L10n.t("Baixar trecho", en: "Download clip", es: "Descargar tramo")
+                : L10n.t("Baixar", en: "Download", es: "Descargar")
         case .pdf:
             switch vm.selectedOption.id {
             case "unlock": return L10n.t("Desbloquear", en: "Unlock", es: "Desbloquear")
@@ -414,77 +417,200 @@ struct ToolWorkspaceView: View {
     }
 
     private var webDownloadInputColumn: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(
-                    L10n.t("Link do vídeo ou áudio", en: "Video or audio link", es: "Enlace del video o audio"),
-                    systemImage: "link"
-                )
-                .font(.headline)
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(
+                        L10n.t("Link do vídeo ou áudio", en: "Video or audio link", es: "Enlace del video o audio"),
+                        systemImage: "link"
+                    )
+                    .font(.headline)
 
-                TextField("https://www.youtube.com/watch?v=...", text: $vm.webURL)
-                    .textFieldStyle(.roundedBorder)
+                    TextField("https://www.youtube.com/watch?v=...", text: $vm.webURL)
+                        .textFieldStyle(.roundedBorder)
 
-                HStack(spacing: 8) {
-                    Button(L10n.t("Colar link", en: "Paste URL", es: "Pegar enlace")) {
-                        vm.pasteWebURL()
-                    }
-                    .controlSize(.small)
-
-                    if !vm.webURL.isEmpty {
-                        Button(L10n.t("Limpar", en: "Clear", es: "Limpiar")) {
-                            vm.clearWebURL()
+                    HStack(spacing: 6) {
+                        Button(L10n.t("Colar link", en: "Paste URL", es: "Pegar enlace")) {
+                            vm.pasteWebURL()
                         }
                         .controlSize(.small)
+
+                        Button {
+                            vm.loadWebPreview()
+                        } label: {
+                            Label(
+                                L10n.t("Preview", en: "Preview", es: "Vista previa"),
+                                systemImage: "play.rectangle"
+                            )
+                        }
+                        .controlSize(.small)
+                        .disabled(vm.webURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.webPreviewLoading)
+
+                        if !vm.webURL.isEmpty {
+                            Button(L10n.t("Limpar", en: "Clear", es: "Limpiar")) {
+                                vm.clearWebURL()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+
+                    if vm.webPreviewLoading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(
+                                L10n.t(
+                                    "Carregando preview leve…",
+                                    en: "Loading low-res preview…",
+                                    es: "Cargando vista previa ligera…"
+                                )
+                            )
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 2)
+                    } else if let err = vm.webPreviewError {
+                        Text(err)
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let player = vm.webPreviewPlayer {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let title = vm.webPreviewTitle, !title.isEmpty {
+                                Text(title)
+                                    .font(.caption2.weight(.semibold))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                            VideoPlayer(player: player)
+                                .frame(height: 150)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        Text(
+                            L10n.t(
+                                "Compatível com links públicos do YouTube, TikTok, LinkedIn, Instagram, X, Vimeo e centenas de outros sites.",
+                                en: "Supports public links from YouTube, TikTok, LinkedIn, Instagram, X, Vimeo and hundreds of other sites.",
+                                es: "Compatible con enlaces públicos de YouTube, TikTok, LinkedIn, Instagram, X, Vimeo y cientos de sitios."
+                            )
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     }
                 }
+                .padding(14)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+                )
 
-                Text(
-                    L10n.t(
-                        "Compatível com links públicos do YouTube, TikTok, LinkedIn, Instagram, X, Vimeo e centenas de outros sites.",
-                        en: "Supports public links from YouTube, TikTok, LinkedIn, Instagram, X, Vimeo and hundreds of other sites.",
-                        es: "Compatible con enlaces públicos de YouTube, TikTok, LinkedIn, Instagram, X, Vimeo y cientos de sitios."
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label(
+                            L10n.t("Recorte (X → Y)", en: "Clip (X → Y)", es: "Recorte (X → Y)"),
+                            systemImage: "scissors"
+                        )
+                        .font(.subheadline.weight(.semibold))
+
+                        Spacer()
+
+                        if vm.hasWebClipRange {
+                            Button(L10n.t("Limpar", en: "Clear", es: "Limpiar")) {
+                                vm.clearWebClip()
+                            }
+                            .controlSize(.mini)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.t("Início (X)", en: "Start (X)", es: "Inicio (X)"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            TextField("00:00:00", text: $vm.webClipStart)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption.monospacedDigit())
+                            if vm.webPreviewPlayer != nil {
+                                Button(L10n.t("Marcar X", en: "Mark X", es: "Marcar X")) {
+                                    vm.markClipStartFromPlayer()
+                                }
+                                .controlSize(.mini)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.t("Fim (Y)", en: "End (Y)", es: "Fin (Y)"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            TextField("00:00:00", text: $vm.webClipEnd)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption.monospacedDigit())
+                            if vm.webPreviewPlayer != nil {
+                                Button(L10n.t("Marcar Y", en: "Mark Y", es: "Marcar Y")) {
+                                    vm.markClipEndFromPlayer()
+                                }
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
+
+                    Text(
+                        vm.hasWebClipRange
+                            ? L10n.t(
+                                "Será baixado apenas o trecho marcado (requer ffmpeg).",
+                                en: "Only the marked segment will be downloaded (requires ffmpeg).",
+                                es: "Se descargará solo el tramo marcado (requiere ffmpeg)."
+                            )
+                            : L10n.t(
+                                "Opcional: marque ou digite Início/Fim (HH:MM:SS) para baixar só uma parte.",
+                                en: "Optional: mark or enter Start/End (HH:MM:SS) to download only a segment.",
+                                es: "Opcional: marca o ingresa Inicio/Fin (HH:MM:SS) para descargar solo un tramo."
+                            )
                     )
-                )
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                Label(
-                    L10n.t("Pasta de destino", en: "Save folder", es: "Carpeta de destino"),
-                    systemImage: "folder"
-                )
-                .font(.subheadline.weight(.semibold))
-
-                Text(vm.downloadDirectory.path)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-
-                Button(L10n.t("Escolher pasta…", en: "Choose folder…", es: "Elegir carpeta…")) {
-                    vm.pickDownloadDirectory()
+                    .font(.caption2)
+                    .foregroundStyle(vm.hasWebClipRange ? category.tintColor : .secondary)
                 }
-                .controlSize(.small)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
-            )
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+                )
 
-            Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(
+                        L10n.t("Pasta de destino", en: "Save folder", es: "Carpeta de destino"),
+                        systemImage: "folder"
+                    )
+                    .font(.subheadline.weight(.semibold))
+
+                    Text(vm.downloadDirectory.path)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+
+                    Button(L10n.t("Escolher pasta…", en: "Choose folder…", es: "Elegir carpeta…")) {
+                        vm.pickDownloadDirectory()
+                    }
+                    .controlSize(.small)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+                )
+
+                Spacer(minLength: 0)
+            }
         }
         .frame(maxHeight: .infinity)
     }
