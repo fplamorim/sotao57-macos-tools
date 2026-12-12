@@ -364,15 +364,18 @@ struct ToolWorkspaceView: View {
             // Main Split Area
             HStack(alignment: .top, spacing: 18) {
                 if category == .webDownload {
-                    webDownloadInputColumn
-                        .frame(width: 300)
+                    webDownloadLeftColumn
+                        .frame(width: 295)
+
+                    webDownloadRightColumn
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     dropZoneColumn
                         .frame(width: 290)
-                }
 
-                rightOptionsColumn
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    rightOptionsColumn
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(20)
             .background(Color(red: 0.96, green: 0.965, blue: 0.975))
@@ -416,9 +419,9 @@ struct ToolWorkspaceView: View {
         }
     }
 
-    private var webDownloadInputColumn: some View {
+    private var webDownloadLeftColumn: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(
                         L10n.t("Link do vídeo ou áudio", en: "Video or audio link", es: "Enlace del video o audio"),
@@ -428,11 +431,18 @@ struct ToolWorkspaceView: View {
 
                     TextField("https://www.youtube.com/watch?v=...", text: $vm.webURL)
                         .textFieldStyle(.roundedBorder)
+                        .onSubmit {
+                            vm.loadWebPreview()
+                        }
+                        .onChange(of: vm.webURL) { newVal in
+                            vm.handleWebURLChanged(newVal)
+                        }
 
                     HStack(spacing: 6) {
-                        Button(L10n.t("Colar link", en: "Paste URL", es: "Pegar enlace")) {
+                        Button(L10n.t("Colar", en: "Paste", es: "Pegar")) {
                             vm.pasteWebURL()
                         }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
 
                         Button {
@@ -440,11 +450,14 @@ struct ToolWorkspaceView: View {
                         } label: {
                             Label(
                                 L10n.t("Preview", en: "Preview", es: "Vista previa"),
-                                systemImage: "play.rectangle"
+                                systemImage: "play.rectangle.fill"
                             )
                         }
+                        .buttonStyle(.borderedProminent)
+                        .tint(category.tintColor)
                         .controlSize(.small)
                         .disabled(vm.webURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.webPreviewLoading)
+                        .help(L10n.t("Carregar preview leve com áudio para marcar o trecho", en: "Load low-res preview with audio to mark clip", es: "Cargar vista previa ligera con audio"))
 
                         if !vm.webURL.isEmpty {
                             Button(L10n.t("Limpar", en: "Clear", es: "Limpiar")) {
@@ -453,53 +466,8 @@ struct ToolWorkspaceView: View {
                             .controlSize(.small)
                         }
                     }
-
-                    if vm.webPreviewLoading {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text(
-                                L10n.t(
-                                    "Carregando preview leve…",
-                                    en: "Loading low-res preview…",
-                                    es: "Cargando vista previa ligera…"
-                                )
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        }
-                        .padding(.top, 2)
-                    } else if let err = vm.webPreviewError {
-                        Text(err)
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if let player = vm.webPreviewPlayer {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let title = vm.webPreviewTitle, !title.isEmpty {
-                                Text(title)
-                                    .font(.caption2.weight(.semibold))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            }
-                            VideoPlayer(player: player)
-                                .frame(height: 150)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        }
-                        .padding(.top, 2)
-                    } else {
-                        Text(
-                            L10n.t(
-                                "Compatível com links públicos do YouTube, TikTok, LinkedIn, Instagram, X, Vimeo e centenas de outros sites.",
-                                en: "Supports public links from YouTube, TikTok, LinkedIn, Instagram, X, Vimeo and hundreds of other sites.",
-                                es: "Compatible con enlaces públicos de YouTube, TikTok, LinkedIn, Instagram, X, Vimeo y cientos de sitios."
-                            )
-                        )
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    }
                 }
-                .padding(14)
+                .padding(12)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
@@ -507,73 +475,30 @@ struct ToolWorkspaceView: View {
                         .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
                 )
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label(
-                            L10n.t("Recorte (X → Y)", en: "Clip (X → Y)", es: "Recorte (X → Y)"),
-                            systemImage: "scissors"
-                        )
-                        .font(.subheadline.weight(.semibold))
-
-                        Spacer()
-
-                        if vm.hasWebClipRange {
-                            Button(L10n.t("Limpar", en: "Clear", es: "Limpiar")) {
-                                vm.clearWebClip()
-                            }
-                            .controlSize(.mini)
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L10n.t("Início (X)", en: "Start (X)", es: "Inicio (X)"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            TextField("00:00:00", text: $vm.webClipStart)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption.monospacedDigit())
-                            if vm.webPreviewPlayer != nil {
-                                Button(L10n.t("Marcar X", en: "Mark X", es: "Marcar X")) {
-                                    vm.markClipStartFromPlayer()
-                                }
-                                .controlSize(.mini)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L10n.t("Fim (Y)", en: "End (Y)", es: "Fin (Y)"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            TextField("00:00:00", text: $vm.webClipEnd)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption.monospacedDigit())
-                            if vm.webPreviewPlayer != nil {
-                                Button(L10n.t("Marcar Y", en: "Mark Y", es: "Marcar Y")) {
-                                    vm.markClipEndFromPlayer()
-                                }
-                                .controlSize(.mini)
-                            }
-                        }
-                    }
-
-                    Text(
-                        vm.hasWebClipRange
-                            ? L10n.t(
-                                "Será baixado apenas o trecho marcado (requer ffmpeg).",
-                                en: "Only the marked segment will be downloaded (requires ffmpeg).",
-                                es: "Se descargará solo el tramo marcado (requiere ffmpeg)."
-                            )
-                            : L10n.t(
-                                "Opcional: marque ou digite Início/Fim (HH:MM:SS) para baixar só uma parte.",
-                                en: "Optional: mark or enter Start/End (HH:MM:SS) to download only a segment.",
-                                es: "Opcional: marca o ingresa Inicio/Fin (HH:MM:SS) para descargar solo un tramo."
-                            )
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(
+                        L10n.t("Formato de download", en: "Download format", es: "Formato de descarga"),
+                        systemImage: "slider.horizontal.3"
                     )
-                    .font(.caption2)
-                    .foregroundStyle(vm.hasWebClipRange ? category.tintColor : .secondary)
+                    .font(.subheadline.weight(.semibold))
+
+                    Picker("", selection: Binding(
+                        get: { vm.selectedOption },
+                        set: { vm.selectOption($0) }
+                    )) {
+                        ForEach(category.options) { opt in
+                            Text(opt.title).tag(opt)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text(vm.selectedOption.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .padding(14)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -582,7 +507,7 @@ struct ToolWorkspaceView: View {
                         .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
                 )
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Label(
                         L10n.t("Pasta de destino", en: "Save folder", es: "Carpeta de destino"),
                         systemImage: "folder"
@@ -600,7 +525,7 @@ struct ToolWorkspaceView: View {
                     }
                     .controlSize(.small)
                 }
-                .padding(14)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -608,11 +533,244 @@ struct ToolWorkspaceView: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
                 )
-
-                Spacer(minLength: 0)
             }
         }
         .frame(maxHeight: .infinity)
+    }
+
+    private var webDownloadRightColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Preview Player Card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(
+                        L10n.t("Preview leve (áudio + vídeo)", en: "Low-res preview (audio + video)", es: "Vista previa ligera"),
+                        systemImage: "play.tv"
+                    )
+                    .font(.subheadline.weight(.semibold))
+
+                    Spacer()
+
+                    if let title = vm.webPreviewTitle, !title.isEmpty {
+                        Text(title)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 230, alignment: .trailing)
+                            .help(title)
+                    }
+                }
+
+                if vm.webPreviewLoading {
+                    VStack(spacing: 8) {
+                        ProgressView()
+                        Text(
+                            L10n.t(
+                                "Conectando e carregando stream leve…",
+                                en: "Connecting and loading low-res stream…",
+                                es: "Conectando y cargando vista previa…"
+                            )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 195)
+                    .background(Color(red: 0.96, green: 0.965, blue: 0.975))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else if let err = vm.webPreviewError {
+                    VStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.title3)
+                            .foregroundStyle(.orange)
+                        Text(err)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 195)
+                    .background(Color(red: 0.97, green: 0.97, blue: 0.98))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else if let player = vm.webPreviewPlayer {
+                    VideoPlayer(player: player)
+                        .frame(height: 195)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    // Fast-seek transport bar
+                    HStack(spacing: 6) {
+                        Button("-5m") { vm.seekWebPreview(by: -300) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .help(L10n.t("Voltar 5 minutos", en: "Back 5 minutes", es: "Retroceder 5 minutos"))
+
+                        Button("-15s") { vm.seekWebPreview(by: -15) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .help(L10n.t("Voltar 15 segundos", en: "Back 15 seconds", es: "Retroceder 15 segundos"))
+
+                        Spacer()
+
+                        Text(previewTimeSummary)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+
+                        Spacer()
+
+                        Button("+15s") { vm.seekWebPreview(by: 15) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .help(L10n.t("Avançar 15 segundos", en: "Forward 15 seconds", es: "Avanzar 15 segundos"))
+
+                        Button("+5m") { vm.seekWebPreview(by: 300) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .help(L10n.t("Avançar 5 minutos", en: "Forward 5 minutes", es: "Avanzar 5 minutos"))
+                    }
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "film")
+                            .font(.title2)
+                            .foregroundStyle(category.tintColor.opacity(0.6))
+                        Text(
+                            L10n.t(
+                                "Cole um link e clique em Preview (ou pressione Enter) para assistir em baixa qualidade e marcar X → Y.",
+                                en: "Paste a link and click Preview (or press Enter) to watch in low quality and mark X → Y.",
+                                es: "Pega un enlace y haz clic en Vista previa (o Enter) para marcar X → Y."
+                            )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 195)
+                    .background(Color(red: 0.96, green: 0.965, blue: 0.975))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+            .padding(12)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+            )
+
+            // Clip X -> Y Card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(
+                        L10n.t("Recorte de trecho (X → Y)", en: "Clip range (X → Y)", es: "Recorte de tramo (X → Y)"),
+                        systemImage: "scissors"
+                    )
+                    .font(.subheadline.weight(.semibold))
+
+                    if let dur = vm.webClipDurationText {
+                        Text("· \(dur)")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(category.tintColor)
+                    }
+
+                    Spacer()
+
+                    if vm.hasWebClipRange {
+                        Button(L10n.t("Limpar trecho", en: "Clear clip", es: "Limpiar tramo")) {
+                            vm.clearWebClip()
+                        }
+                        .controlSize(.mini)
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    HStack(spacing: 6) {
+                        Text(L10n.t("Início (X):", en: "Start (X):", es: "Inicio (X):"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("00:00:00", text: $vm.webClipStart)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption.monospacedDigit())
+                            .frame(width: 82)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(vm.webClipValidationError != nil ? Color.red.opacity(0.6) : Color.clear, lineWidth: 1)
+                            )
+                        Button(L10n.t("Marcar X", en: "Mark X", es: "Marcar X")) {
+                            vm.markClipStartFromPlayer()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(vm.webPreviewPlayer == nil)
+                        .keyboardShortcut("[", modifiers: .command)
+                        .help(L10n.t("Capturar tempo atual como Início (⌘[)", en: "Capture current time as Start (⌘[)", es: "Capturar tiempo actual como Inicio (⌘[)"))
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(L10n.t("Fim (Y):", en: "End (Y):", es: "Fin (Y):"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("00:00:00", text: $vm.webClipEnd)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption.monospacedDigit())
+                            .frame(width: 82)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(vm.webClipValidationError != nil ? Color.red.opacity(0.6) : Color.clear, lineWidth: 1)
+                            )
+                        Button(L10n.t("Marcar Y", en: "Mark Y", es: "Marcar Y")) {
+                            vm.markClipEndFromPlayer()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(vm.webPreviewPlayer == nil)
+                        .keyboardShortcut("]", modifiers: .command)
+                        .help(L10n.t("Capturar tempo atual como Fim (⌘])", en: "Capture current time as End (⌘])", es: "Capturar tiempo actual como Fin (⌘])"))
+                    }
+                }
+
+                if let clipErr = vm.webClipValidationError {
+                    Text(clipErr)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                } else {
+                    Text(
+                        vm.hasWebClipRange
+                            ? L10n.t(
+                                "Será baixado apenas o trecho marcado (requer ffmpeg).",
+                                en: "Only the marked segment will be downloaded (requires ffmpeg).",
+                                es: "Se descargará solo el tramo marcado (requiere ffmpeg)."
+                            )
+                            : L10n.t(
+                                "Opcional: deixe vazio para baixar o vídeo completo, ou marque/digite X e Y.",
+                                en: "Optional: leave empty for full video, or mark/enter X and Y.",
+                                es: "Opcional: deja vacío para descargar completo, o marca X e Y."
+                            )
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(vm.hasWebClipRange ? category.tintColor : .secondary)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+            )
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var previewTimeSummary: String {
+        let cur = WebDownloadEngine.formatTimestampColon(vm.webPreviewCurrentTime)
+        if let dur = vm.webPreviewDuration, dur.isFinite, dur > 0 {
+            return "\(cur) / \(WebDownloadEngine.formatTimestampColon(dur))"
+        }
+        return cur
     }
 
     private var dropZoneColumn: some View {

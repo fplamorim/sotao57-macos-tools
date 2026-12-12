@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_SRC="${SOTAO57_APP_PATH:-/Applications/SOTAO57 macOS Tools.app}"
 DIST_DIR="$ROOT/dist"
-DMG_NAME="SOTAO57-macOS-Tools-v1.2.3.dmg"
+DMG_NAME="SOTAO57-macOS-Tools-v1.2.4.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 STAGE="$(mktemp -d /tmp/sotao57_dmg_stage.XXXXXX)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -71,8 +71,8 @@ cat > "$INSTALLER_CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Instalar SOTAO57 macOS Tools</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.2.3</string>
-    <key>CFBundleVersion</key><string>6</string>
+    <key>CFBundleShortVersionString</key><string>1.2.4</string>
+    <key>CFBundleVersion</key><string>7</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSRequiresAquaSystemAppearance</key><true/>

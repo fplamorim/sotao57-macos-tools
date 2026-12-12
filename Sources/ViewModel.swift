@@ -36,12 +36,50 @@ final class AppViewModel: ObservableObject {
     @Published var webPreviewError: String? = nil
     @Published var webPreviewTitle: String? = nil
     @Published var webPreviewDuration: Double? = nil
+    @Published var webPreviewCurrentTime: Double = 0
     @Published var webClipStart: String = ""
     @Published var webClipEnd: String = ""
+    private var webPreviewTimeObserver: Any? = nil
+    private var webPreviewPlayerForObserver: AVPlayer? = nil
 
     var hasWebClipRange: Bool {
         !webClipStart.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !webClipEnd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var webClipValidationError: String? {
+        let startTrim = webClipStart.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endTrim = webClipEnd.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !startTrim.isEmpty || !endTrim.isEmpty else { return nil }
+
+        var sSec: Double? = nil
+        var eSec: Double? = nil
+        if !startTrim.isEmpty {
+            guard let s = WebDownloadEngine.parseTimestampSeconds(startTrim) else {
+                return L10n.t("Início (X) inválido. Use HH:MM:SS.", en: "Invalid Start (X). Use HH:MM:SS.", es: "Inicio (X) inválido. Usa HH:MM:SS.")
+            }
+            sSec = s
+        }
+        if !endTrim.isEmpty {
+            guard let e = WebDownloadEngine.parseTimestampSeconds(endTrim) else {
+                return L10n.t("Fim (Y) inválido. Use HH:MM:SS.", en: "Invalid End (Y). Use HH:MM:SS.", es: "Fin (Y) inválido. Usa HH:MM:SS.")
+            }
+            eSec = e
+        }
+        if let s = sSec, let e = eSec, s >= e {
+            return L10n.t("X deve ser menor que Y.", en: "X must be earlier than Y.", es: "X debe ser menor que Y.")
+        }
+        return nil
+    }
+
+    var webClipDurationText: String? {
+        guard webClipValidationError == nil, hasWebClipRange else { return nil }
+        let startTrim = webClipStart.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endTrim = webClipEnd.trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = startTrim.isEmpty ? 0.0 : (WebDownloadEngine.parseTimestampSeconds(startTrim) ?? 0.0)
+        let e: Double? = endTrim.isEmpty ? webPreviewDuration : WebDownloadEngine.parseTimestampSeconds(endTrim)
+        guard let endSec = e, endSec > s else { return nil }
+        return WebDownloadEngine.formatTimestampColon(endSec - s)
     }
 
     // Setup Wizard & Dependencies
@@ -74,7 +112,7 @@ final class AppViewModel: ObservableObject {
     var canExecute: Bool {
         guard !isRunning else { return false }
         if activeCategory == .webDownload {
-            return !webURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return !webURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && webClipValidationError == nil
         }
         guard !inputURLs.isEmpty else { return false }
         if selectedOption.id == "merge" && inputURLs.count < 2 {
@@ -235,40 +273,78 @@ final class AppViewModel: ObservableObject {
     }
 
     func stopAndReleaseWebPreview() {
+        if let obs = webPreviewTimeObserver, let player = webPreviewPlayerForObserver {
+            player.removeTimeObserver(obs)
+        }
+        webPreviewTimeObserver = nil
+        webPreviewPlayerForObserver = nil
         webPreviewPlayer?.pause()
         webPreviewPlayer = nil
         webPreviewLoading = false
         webPreviewError = nil
         webPreviewTitle = nil
         webPreviewDuration = nil
+        webPreviewCurrentTime = 0
+    }
+
+    func handleWebURLChanged(_ newValue: String) {
+        if webPreviewPlayer != nil || webPreviewError != nil {
+            stopAndReleaseWebPreview()
+        }
     }
 
     func loadWebPreview() {
         let trimmed = webURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !webPreviewLoading else { return }
 
-        webPreviewPlayer?.pause()
-        webPreviewPlayer = nil
-        webPreviewError = nil
-        webPreviewTitle = nil
-        webPreviewDuration = nil
+        stopAndReleaseWebPreview()
         webPreviewLoading = true
 
         DispatchQueue.global(qos: .userInitiated).async {
             let result = WebDownloadEngine.fetchPreviewInfo(urlString: trimmed)
             DispatchQueue.main.async {
+                guard self.activeCategory == .webDownload,
+                      self.webURL.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else {
+                    return
+                }
                 self.webPreviewLoading = false
                 switch result {
                 case .success(let info):
                     let player = AVPlayer(url: info.streamURL)
+                    let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+                    let obs = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                        let sec = time.seconds
+                        if sec.isFinite && sec >= 0 {
+                            self?.webPreviewCurrentTime = sec
+                        }
+                    }
+                    self.webPreviewTimeObserver = obs
+                    self.webPreviewPlayerForObserver = player
                     self.webPreviewPlayer = player
                     self.webPreviewTitle = info.title
                     self.webPreviewDuration = info.duration
+                    self.webPreviewCurrentTime = 0
                 case .failure(let err):
                     self.webPreviewError = err.localizedDescription
                 }
             }
         }
+    }
+
+    func seekWebPreview(by deltaSeconds: Double) {
+        guard let player = webPreviewPlayer else { return }
+        let current = player.currentTime().seconds
+        let base = (current.isFinite && current >= 0) ? current : webPreviewCurrentTime
+        var target = max(0, base + deltaSeconds)
+        if let dur = webPreviewDuration, dur.isFinite, dur > 0 {
+            target = min(target, dur)
+        }
+        let cmTarget = CMTime(seconds: target, preferredTimescale: 600)
+        let tolerance = abs(deltaSeconds) >= 60
+            ? CMTime(seconds: 1, preferredTimescale: 600)
+            : .zero
+        player.seek(to: cmTarget, toleranceBefore: tolerance, toleranceAfter: tolerance)
+        webPreviewCurrentTime = target
     }
 
     func markClipStartFromPlayer() {
